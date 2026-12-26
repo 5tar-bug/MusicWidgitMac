@@ -1,7 +1,8 @@
 # MusicWidgitMac
 
-A small floating music widget for macOS 13 or later. It shows the current track, artwork and progress
-from Apple Music or Spotify, with previous, play/pause, next and a seek bar.
+A floating music widget for macOS 13 or later that looks like a vinyl player. It shows what is playing in
+Apple Music or Spotify: the artwork is the record's label, the record spins while music plays, and the
+tonearm moves inward as the track progresses. It has previous, play/pause, next and a seek bar.
 
 ## Install
 

@@ -2,82 +2,74 @@ import AppKit
 import SwiftUI
 
 struct WidgetView: View {
-    static let size = CGSize(width: 340, height: 132)
+    static let size = CGSize(width: 280, height: 372)
+    private static let deckHeight: CGFloat = 250
 
     @ObservedObject var player: Player
 
     var body: some View {
-        ZStack {
-            background
-            if let track = player.track {
-                nowPlaying(track)
-            } else {
-                idle
+        ZStack(alignment: .topLeading) {
+            Plinth().allowsHitTesting(false)
+            turntable
+            Group {
+                if let track = player.track {
+                    nowPlaying(track)
+                } else {
+                    idle
+                }
             }
+            .frame(width: Self.size.width, height: Self.size.height - Self.deckHeight)
+            .offset(y: Self.deckHeight)
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                .allowsHitTesting(false)
         )
-        .foregroundColor(.white)
+        .foregroundColor(Color(red: 1, green: 0.96, blue: 0.9))
         .environment(\.colorScheme, .dark)
     }
 
-    private var background: some View {
+    private var turntable: some View {
         ZStack {
-            Color(red: 0.11, green: 0.11, blue: 0.13)
-            if let artwork = player.artwork {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: Self.size.width, height: Self.size.height)
-                    .blur(radius: 36, opaque: true)
-                    .saturation(1.3)
-                Color.black.opacity(0.45)
+            RecordView(artwork: player.artwork, isSpinning: player.isPlaying)
+                .position(Deck.center)
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                Tonearm(angle: Deck.armAngle(progress: armProgress(at: context.date)))
+                    .animation(.easeInOut(duration: 0.8), value: player.isPlaying)
+                    .animation(.easeInOut(duration: 0.8), value: player.track?.id)
             }
         }
+        .frame(width: Self.size.width, height: Self.deckHeight)
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Nil when paused, which returns the tonearm to its rest.
+    private func armProgress(at date: Date) -> Double? {
+        guard player.isPlaying, let track = player.track else { return nil }
+        return track.duration > 0 ? player.position(at: date) / track.duration : 0
     }
 
     private func nowPlaying(_ track: Track) -> some View {
-        HStack(spacing: 14) {
-            cover
-            VStack(alignment: .leading, spacing: 0) {
-                Text(track.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                Text(track.artist.isEmpty ? track.album : track.artist)
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.7))
-                    .lineLimit(1)
-                    .padding(.top, 2)
-                Spacer(minLength: 4)
-                controls
-                Spacer(minLength: 4)
-                progress(track)
-            }
+        VStack(spacing: 0) {
+            Text(track.title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+            Text(track.artist.isEmpty ? track.album : track.artist)
+                .font(.system(size: 12))
+                .opacity(0.75)
+                .lineLimit(1)
+                .padding(.top, 2)
+            Spacer(minLength: 4)
+            progress(track)
+            controls
         }
-        .padding(16)
-    }
-
-    private var cover: some View {
-        ZStack {
-            Color.white.opacity(0.1)
-            if let artwork = player.artwork {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "music.note")
-                    .font(.system(size: 34))
-                    .foregroundColor(.white.opacity(0.5))
-            }
-        }
-        .frame(width: 100, height: 100)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityHidden(true)
+        .padding(.horizontal, 18)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
     }
 
     private var controls: some View {
@@ -107,7 +99,7 @@ struct WidgetView: View {
                     if track.duration > 0 { Text(Self.time(track.duration)) }
                 }
                 .font(.system(size: 10).monospacedDigit())
-                .foregroundColor(.white.opacity(0.6))
+                .opacity(0.7)
             }
         }
     }
@@ -119,7 +111,7 @@ struct WidgetView: View {
                     .font(.system(size: 14, weight: .semibold))
                 Text("Turn on \(app.name) for Music Widget in Privacy & Security > Automation.")
                     .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.7))
+                    .opacity(0.75)
                     .multilineTextAlignment(.center)
                 PillButton(title: "Open Settings", action: openAutomationSettings)
             } else {
@@ -132,7 +124,7 @@ struct WidgetView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
     }
 
     private var installedApps: [MusicApp] {
