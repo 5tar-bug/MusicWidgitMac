@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let loginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        UserDefaults.standard.register(defaults: [Self.keepOnTopKey: true])
+        UserDefaults.standard.register(defaults: [Self.keepOnTopKey: false])
         makePanel()
         makeMenu()
         player.start()

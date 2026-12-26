@@ -25,8 +25,8 @@ macOS asks for permission to control that app: choose Allow.
 - **Show Background** adds a rounded panel behind the widget. **Background Colour…** opens the same picker for it,
   with an opacity slider.
 - Right-click the widget for the same menu as the music note in the menu bar.
-- The music note in the menu bar also has **Keep on Top** (turn it off to sit on the desktop behind your
-  windows), **Open at Login**, **Reset Size and Position** and **Quit**.
+- The music note in the menu bar also has **Keep on Top** (off by default, so the widget sits on the
+  desktop behind your windows), **Open at Login**, **Reset Size and Position** and **Quit**.
 - If both apps are open, it shows the one that is playing.
 
 After a rebuild, macOS may ask for permission again.
