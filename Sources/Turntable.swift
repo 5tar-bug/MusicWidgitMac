@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Sizes and positions of the turntable's parts, in points from the widget's top left corner.
+/// Sizes and positions of the turntable's parts, in points from the turntable's top left corner.
 enum Deck {
+    static let size = CGSize(width: 280, height: 250)
     static let center = CGPoint(x: 126, y: 130)
     static let platterRadius: CGFloat = 114
     static let recordRadius: CGFloat = 108
@@ -28,38 +29,6 @@ enum Deck {
         let cosine = (distance * distance + armLength * armLength - radius * radius)
             / (2 * distance * armLength)
         return Angle(radians: Double(atan2(dx, dy) - acos(cosine)))
-    }
-}
-
-/// The walnut base.
-struct Plinth: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.43, green: 0.26, blue: 0.16),
-                    Color(red: 0.31, green: 0.18, blue: 0.11),
-                    Color(red: 0.22, green: 0.12, blue: 0.07)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            Canvas { context, size in
-                // Wood grain: gently waving lines of uneven strength.
-                for line in 0..<62 {
-                    let index = Double(line)
-                    let baseY = index * 6 + 2 * sin(index * 2.3)
-                    var path = Path()
-                    path.move(to: CGPoint(x: 0, y: baseY))
-                    for x in stride(from: 10.0, through: Double(size.width), by: 10) {
-                        let wave = 3 * sin(x / 58 + index * 0.21) + 1.2 * sin(x / 23 + index * 0.5)
-                        path.addLine(to: CGPoint(x: x, y: baseY + wave))
-                    }
-                    let strength = 0.07 + 0.06 * sin(index * 1.7)
-                    context.stroke(path, with: .color(.black.opacity(strength)), lineWidth: 1.4)
-                }
-            }
-        }
     }
 }
 

@@ -2,34 +2,50 @@ import AppKit
 import SwiftUI
 
 struct WidgetView: View {
-    static let size = CGSize(width: 280, height: 372)
-    private static let deckHeight: CGFloat = 250
-
     @ObservedObject var player: Player
+    @State private var isHovering = false
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Plinth().allowsHitTesting(false)
-            turntable
-            Group {
-                if let track = player.track {
-                    nowPlaying(track)
-                } else {
-                    idle
+        GeometryReader { geometry in
+            let info = infoFrame(in: geometry.size)
+            ZStack(alignment: .topLeading) {
+                turntable
+                Group {
+                    if let track = player.track {
+                        nowPlaying(track)
+                    } else {
+                        idle
+                    }
                 }
+                .frame(width: info.width, height: info.height)
+                // There is no background, so shadows keep the text readable on any wallpaper.
+                .shadow(color: .black.opacity(0.75), radius: 1, x: 0, y: 0.5)
+                .shadow(color: .black.opacity(0.6), radius: 5, x: 0, y: 1)
+                .offset(x: info.minX, y: info.minY)
             }
-            .frame(width: Self.size.width, height: Self.size.height - Self.deckHeight)
-            .offset(y: Self.deckHeight)
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                .allowsHitTesting(false)
-        )
-        .foregroundColor(Color(red: 1, green: 0.96, blue: 0.9))
+        .overlay(alignment: .leading) { handle(.leading) }
+        .overlay(alignment: .trailing) { handle(.trailing) }
+        .background(HoverTracker { isHovering = $0 })
+        .foregroundColor(.white)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// Where the title and controls go: beside the record when there is room, otherwise under it.
+    private func infoFrame(in size: CGSize) -> CGRect {
+        if WidgetLayout.isSide(width: size.width) {
+            return CGRect(x: Deck.size.width, y: 66, width: size.width - Deck.size.width, height: 128)
+        }
+        return CGRect(x: 0, y: Deck.size.height, width: Deck.size.width, height: 122)
+    }
+
+    private func handle(_ edge: HorizontalEdge) -> some View {
+        EdgeHandle(edge: edge)
+            .frame(width: 12, height: 64)
+            .opacity(isHovering ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: isHovering)
+            .accessibilityHidden(true)
     }
 
     private var turntable: some View {
@@ -42,7 +58,7 @@ struct WidgetView: View {
                     .animation(.easeInOut(duration: 0.8), value: player.track?.id)
             }
         }
-        .frame(width: Self.size.width, height: Self.deckHeight)
+        .frame(width: Deck.size.width, height: Deck.size.height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -60,7 +76,7 @@ struct WidgetView: View {
                 .lineLimit(1)
             Text(track.artist.isEmpty ? track.album : track.artist)
                 .font(.system(size: 12))
-                .opacity(0.75)
+                .opacity(0.88)
                 .lineLimit(1)
                 .padding(.top, 2)
             Spacer(minLength: 4)
@@ -99,7 +115,7 @@ struct WidgetView: View {
                     if track.duration > 0 { Text(Self.time(track.duration)) }
                 }
                 .font(.system(size: 10).monospacedDigit())
-                .opacity(0.7)
+                .opacity(0.88)
             }
         }
     }
@@ -111,7 +127,7 @@ struct WidgetView: View {
                     .font(.system(size: 14, weight: .semibold))
                 Text("Turn on \(app.name) for Music Widget in Privacy & Security > Automation.")
                     .font(.system(size: 11))
-                    .opacity(0.75)
+                    .opacity(0.88)
                     .multilineTextAlignment(.center)
                 PillButton(title: "Open Settings", action: openAutomationSettings)
             } else {
@@ -176,7 +192,7 @@ private struct PillButton: View {
                 .font(.system(size: 12, weight: .medium))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(Color.white.opacity(0.16)))
+                .background(Capsule().fill(Color.black.opacity(0.5)))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -208,10 +224,14 @@ private final class SeekBarView: NSView {
         let fraction = CGFloat(min(max(dragValue ?? value, 0), 1))
         let height: CGFloat = dragValue == nil ? 4 : 6
         var bar = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        // Dark under light gives a grey that shows on both light and dark wallpapers.
+        let track = NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2)
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        track.fill()
         NSColor.white.withAlphaComponent(0.25).setFill()
-        NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
+        track.fill()
         bar.size.width = max(height, bounds.width * fraction)
-        NSColor.white.withAlphaComponent(0.9).setFill()
+        NSColor.white.setFill()
         NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
     }
 

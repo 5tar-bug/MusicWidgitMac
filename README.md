@@ -17,7 +17,9 @@ macOS asks for permission to control that app: choose Allow.
 
 ## Use
 
-- Drag the widget anywhere; it remembers its position.
+- Drag the widget anywhere; it remembers its size and position. It has no background, only the record and controls.
+- Point at the widget and drag the grip on its left or right edge. Once it is wide enough, the controls move
+  beside the record; make it narrow again to put them back underneath. **Controls on the Side** in the menu does the same.
 - The music note in the menu bar has **Keep on Top** (turn it off to sit on the desktop behind your
   windows), **Open at Login**, **Reset Position** and **Quit**.
 - If both apps are open, it shows the one that is playing.
