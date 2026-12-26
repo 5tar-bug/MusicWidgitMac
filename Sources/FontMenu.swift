@@ -38,11 +38,11 @@ enum WidgetFont: Equatable {
         }
     }
 
-    func font(size: CGFloat, semibold: Bool = false) -> Font {
+    @MainActor func font(size: CGFloat, semibold: Bool = false) -> Font {
         Font(nsFont(size: size, semibold: semibold) as CTFont)
     }
 
-    func nsFont(size: CGFloat, semibold: Bool = false) -> NSFont {
+    @MainActor func nsFont(size: CGFloat, semibold: Bool = false) -> NSFont {
         let standard = NSFont.systemFont(ofSize: size, weight: semibold ? .semibold : .regular)
         switch self {
         case .system(let style):
@@ -56,7 +56,7 @@ enum WidgetFont: Equatable {
     }
 
     /// The family's upright, normal-width face that is closest to the weight wanted.
-    private static func face(of family: String, semibold: Bool) -> String? {
+    @MainActor private static func face(of family: String, semibold: Bool) -> String? {
         // On NSFontManager's scale, 5 is regular and 8 is semibold.
         let wantedWeight = semibold ? 8 : 5
         let unwanted: NSFontTraitMask = [
