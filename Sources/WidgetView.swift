@@ -3,7 +3,7 @@ import SwiftUI
 
 struct WidgetView: View {
     @ObservedObject var player: Player
-    @ObservedObject var style: TextStyle
+    @ObservedObject var style: WidgetStyle
     @State private var isHovering = false
 
     var body: some View {
@@ -32,7 +32,7 @@ struct WidgetView: View {
 /// The turntable, text and controls, all drawn at the scale that fits `size`.
 private struct WidgetContent: View {
     @ObservedObject var player: Player
-    @ObservedObject var style: TextStyle
+    @ObservedObject var style: WidgetStyle
     var size: CGSize
 
     private var scale: CGFloat { WidgetLayout.scale(of: size) }
@@ -40,6 +40,11 @@ private struct WidgetContent: View {
     var body: some View {
         let info = infoFrame
         ZStack(alignment: .topLeading) {
+            if style.showsBackground {
+                RoundedRectangle(cornerRadius: 22 * scale, style: .continuous)
+                    .fill(Color(nsColor: style.background))
+                    .allowsHitTesting(false)
+            }
             turntable
             Group {
                 if let track = player.track {
@@ -49,13 +54,13 @@ private struct WidgetContent: View {
                 }
             }
             .frame(width: info.width, height: info.height)
-            // There is no background, so shadows keep the text readable on any wallpaper.
+            // The background is optional, so shadows keep the text readable on any wallpaper.
             .shadow(color: style.outline.opacity(0.75), radius: 1 * scale, x: 0, y: 0.5 * scale)
             .shadow(color: style.outline.opacity(0.6), radius: 5 * scale, x: 0, y: 1 * scale)
             .offset(x: info.minX, y: info.minY)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .foregroundColor(style.color)
+        .foregroundColor(Color(nsColor: style.text))
     }
 
     /// Where the title and controls go: beside the record when there is room, otherwise under it.
@@ -125,7 +130,7 @@ private struct WidgetContent: View {
         TimelineView(.periodic(from: Date(), by: 0.5)) { context in
             let position = player.position(at: context.date)
             VStack(spacing: scale) {
-                SeekBar(value: track.duration > 0 ? position / track.duration : 0, color: style.nsColor) { fraction in
+                SeekBar(value: track.duration > 0 ? position / track.duration : 0, color: style.text) { fraction in
                     if track.duration > 0 { player.seek(to: fraction * track.duration) }
                 }
                 .frame(height: 12 * scale)

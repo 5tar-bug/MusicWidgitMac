@@ -31,11 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let frameName = "MusicWidget"
 
     private let player = Player()
-    private let style = TextStyle()
+    private let style = WidgetStyle()
     private let menu = NSMenu()
     private var panel: NSPanel?
     private var statusItem: NSStatusItem?
     private let keepOnTopItem = NSMenuItem(title: "Keep on Top", action: nil, keyEquivalent: "")
+    private let backgroundItem = NSMenuItem(title: "Show Background", action: nil, keyEquivalent: "")
     private let sideItem = NSMenuItem(title: "Controls on the Side", action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
 
@@ -102,14 +103,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keepOnTopItem.action = #selector(toggleKeepOnTop)
         sideItem.action = #selector(toggleSide)
         loginItem.action = #selector(toggleLogin)
-        let colourItem = NSMenuItem(title: "Text Colour…", action: #selector(chooseColour), keyEquivalent: "")
-        let resetColourItem = NSMenuItem(
-            title: "Reset Text Colour", action: #selector(resetColour), keyEquivalent: ""
+        backgroundItem.action = #selector(toggleBackground)
+        let textColourItem = NSMenuItem(
+            title: "Text Colour…", action: #selector(chooseTextColour), keyEquivalent: ""
+        )
+        let backgroundColourItem = NSMenuItem(
+            title: "Background Colour…", action: #selector(chooseBackgroundColour), keyEquivalent: ""
+        )
+        let resetColoursItem = NSMenuItem(
+            title: "Reset Colours", action: #selector(resetColours), keyEquivalent: ""
         )
         let resetFrameItem = NSMenuItem(
             title: "Reset Size and Position", action: #selector(resetFrame), keyEquivalent: ""
         )
-        let groups = [[colourItem, resetColourItem], [sideItem, resetFrameItem], [keepOnTopItem, loginItem]]
+        let groups = [
+            [textColourItem, backgroundItem, backgroundColourItem, resetColoursItem],
+            [sideItem, resetFrameItem],
+            [keepOnTopItem, loginItem]
+        ]
         for (index, group) in groups.enumerated() {
             if index > 0 { menu.addItem(.separator()) }
             for item in group {
@@ -132,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         keepOnTopItem.state = UserDefaults.standard.bool(forKey: Self.keepOnTopKey) ? .on : .off
+        backgroundItem.state = style.showsBackground ? .on : .off
         sideItem.state = WidgetLayout.isSide(panel?.frame.size ?? .zero) ? .on : .off
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
@@ -169,8 +181,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func chooseColour() { style.showPicker() }
-    @objc private func resetColour() { style.reset() }
+    @objc private func chooseTextColour() { style.showPicker(for: .text) }
+    @objc private func chooseBackgroundColour() { style.showPicker(for: .background) }
+    @objc private func toggleBackground() { style.showsBackground.toggle() }
+    @objc private func resetColours() { style.resetColours() }
 
     @objc private func resetFrame() {
         panel?.setContentSize(WidgetLayout.defaultSize)
