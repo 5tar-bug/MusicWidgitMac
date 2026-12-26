@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The colours chosen in the menu. The text colour is also used for the buttons and progress bar.
+/// The colours and font chosen in the menu. The text colour is also used for the buttons and progress bar.
 @MainActor
 final class WidgetStyle: NSObject, ObservableObject {
     enum Part: String {
@@ -17,11 +17,16 @@ final class WidgetStyle: NSObject, ObservableObject {
     }
 
     private static let showsBackgroundKey = "showsBackground"
+    private static let fontKey = "font"
 
     @Published private(set) var text: NSColor
     @Published private(set) var background: NSColor
     @Published var showsBackground: Bool {
         didSet { UserDefaults.standard.set(showsBackground, forKey: Self.showsBackgroundKey) }
+    }
+
+    @Published var font: WidgetFont {
+        didSet { UserDefaults.standard.set(font.name, forKey: Self.fontKey) }
     }
 
     /// The part the shared colour panel is changing at the moment.
@@ -31,6 +36,9 @@ final class WidgetStyle: NSObject, ObservableObject {
         text = WidgetStyle.saved(.text)
         background = WidgetStyle.saved(.background)
         showsBackground = UserDefaults.standard.bool(forKey: WidgetStyle.showsBackgroundKey)
+        font = WidgetFont(
+            name: UserDefaults.standard.string(forKey: WidgetStyle.fontKey) ?? WidgetFont.SystemStyle.standard.rawValue
+        )
         super.init()
     }
 

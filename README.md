@@ -21,6 +21,7 @@ macOS asks for permission to control that app: choose Allow.
 - Point at the widget and drag the grip on its left or right edge. Once it is wide enough, the controls move
   beside the record; make it narrow again to put them back underneath. **Controls on the Side** in the menu does the same.
 - Drag a corner to make the whole widget larger or smaller. There is no maximum size.
+- **Font** in the menu lists the system styles and every installed font that has Latin letters.
 - **Text Colour…** in the menu opens the macOS colour picker for the text, buttons and progress bar.
 - **Show Background** adds a rounded panel behind the widget. **Background Colour…** opens the same picker for it,
   with an opacity slider.

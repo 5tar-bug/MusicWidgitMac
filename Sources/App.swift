@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let player = Player()
     private let style = WidgetStyle()
     private let menu = NSMenu()
+    private lazy var fontMenu = FontMenu(style: style)
     private var panel: NSPanel?
     private var statusItem: NSStatusItem?
     private let keepOnTopItem = NSMenuItem(title: "Keep on Top", action: nil, keyEquivalent: "")
@@ -109,6 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sideItem.action = #selector(toggleSide)
         loginItem.action = #selector(toggleLogin)
         backgroundItem.action = #selector(toggleBackground)
+        let fontItem = NSMenuItem(title: "Font", action: nil, keyEquivalent: "")
+        fontItem.submenu = fontMenu.menu
         let textColourItem = NSMenuItem(
             title: "Text Colour…", action: #selector(chooseTextColour), keyEquivalent: ""
         )
@@ -122,14 +125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             title: "Reset Size and Position", action: #selector(resetFrame), keyEquivalent: ""
         )
         let groups = [
-            [textColourItem, backgroundItem, backgroundColourItem, resetColoursItem],
+            [fontItem, textColourItem, backgroundItem, backgroundColourItem, resetColoursItem],
             [sideItem, resetFrameItem],
             [keepOnTopItem, loginItem]
         ]
         for (index, group) in groups.enumerated() {
             if index > 0 { menu.addItem(.separator()) }
             for item in group {
-                item.target = self
+                if item.submenu == nil { item.target = self }
                 menu.addItem(item)
             }
         }

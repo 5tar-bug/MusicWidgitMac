@@ -119,12 +119,15 @@ private struct WidgetContent: View {
     private func nowPlaying(_ track: Track) -> some View {
         VStack(spacing: 0) {
             Text(track.title)
-                .font(.system(size: 14 * scale, weight: .semibold))
+                .font(style.font.font(size: 14 * scale, semibold: true))
                 .lineLimit(1)
+                // Fixed heights, so that fonts with tall lines don't push the controls out of place.
+                .frame(height: 17 * scale)
             Text(track.artist.isEmpty ? track.album : track.artist)
-                .font(.system(size: 12 * scale))
+                .font(style.font.font(size: 12 * scale))
                 .opacity(0.88)
                 .lineLimit(1)
+                .frame(height: 15 * scale)
                 .padding(.top, 2 * scale)
             Spacer(minLength: 4 * scale)
             progress(track)
@@ -163,8 +166,10 @@ private struct WidgetContent: View {
                     Spacer()
                     if track.duration > 0 { Text(Self.time(track.duration)) }
                 }
-                .font(.system(size: 10 * scale).monospacedDigit())
+                .font(style.font.font(size: 10 * scale).monospacedDigit())
                 .opacity(0.88)
+                .lineLimit(1)
+                .frame(height: 13 * scale)
             }
         }
     }
@@ -173,18 +178,23 @@ private struct WidgetContent: View {
         VStack(spacing: 10 * scale) {
             if let app = player.blockedApp {
                 Text("Allow control of \(app.name)")
-                    .font(.system(size: 14 * scale, weight: .semibold))
+                    .font(style.font.font(size: 14 * scale, semibold: true))
                 Text("Turn on \(app.name) for Music Widget in Privacy & Security > Automation.")
-                    .font(.system(size: 11 * scale))
+                    .font(style.font.font(size: 11 * scale))
                     .opacity(0.88)
                     .multilineTextAlignment(.center)
-                PillButton(title: "Open Settings", scale: scale, fill: style.outline, action: openAutomationSettings)
+                PillButton(
+                    title: "Open Settings", scale: scale, fill: style.outline, font: style.font,
+                    action: openAutomationSettings
+                )
             } else {
                 Text("Nothing playing")
-                    .font(.system(size: 14 * scale, weight: .semibold))
+                    .font(style.font.font(size: 14 * scale, semibold: true))
                 HStack(spacing: 8 * scale) {
                     ForEach(installedApps, id: \.self) { app in
-                        PillButton(title: "Open \(app.name)", scale: scale, fill: style.outline) { player.open(app) }
+                        PillButton(
+                            title: "Open \(app.name)", scale: scale, fill: style.outline, font: style.font
+                        ) { player.open(app) }
                     }
                 }
             }
@@ -237,12 +247,13 @@ private struct PillButton: View {
     var title: String
     var scale: CGFloat
     var fill: Color
+    var font: WidgetFont
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12 * scale, weight: .medium))
+                .font(font.font(size: 12 * scale))
                 .padding(.horizontal, 12 * scale)
                 .padding(.vertical, 5 * scale)
                 .background(Capsule().fill(fill.opacity(0.5)))
