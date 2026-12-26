@@ -36,35 +36,11 @@ enum Deck {
     }
 }
 
-/// How far the record has turned. A class rather than `@State`, for the reason given at `HoverState`.
-private final class Spin: ObservableObject {
-    /// 33⅓ turns a minute.
-    private static let degreesPerSecond: Double = 200
-
-    @Published private var start: Date?
-    private var baseAngle: Double = 0
-
-    func setSpinning(_ spinning: Bool) {
-        guard spinning != (start != nil) else { return }
-        let now = Date()
-        baseAngle = angle(at: now)
-        start = spinning ? now : nil
-    }
-
-    func angle(at date: Date) -> Double {
-        guard let start else { return baseAngle }
-        let turned = max(0, date.timeIntervalSince(start)) * Self.degreesPerSecond
-        return (baseAngle + turned).truncatingRemainder(dividingBy: 360)
-    }
-}
-
 /// The platter with a record on it. The record turns while `isSpinning`; the light on it stays still.
 struct RecordView: View {
     var artwork: NSImage?
     var isSpinning: Bool
     var scale: CGFloat
-
-    @StateObject private var spin = Spin()
 
     private var shouldSpin: Bool {
         isSpinning && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -81,16 +57,13 @@ struct RecordView: View {
                 .frame(width: Deck.platterRadius * 2 * scale, height: Deck.platterRadius * 2 * scale)
                 .shadow(color: .black.opacity(0.5), radius: 7 * scale, x: 0, y: 4 * scale)
             vinyl
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shouldSpin)) { context in
-                label.rotationEffect(.degrees(spin.angle(at: context.date)))
-            }
+            SpinningLabel(artwork: artwork, isSpinning: shouldSpin)
+                .frame(width: Deck.labelRadius * 2 * scale, height: Deck.labelRadius * 2 * scale)
             Circle()
                 .fill(Color(white: 0.85))
                 .frame(width: 7 * scale, height: 7 * scale)
                 .shadow(color: .black.opacity(0.6), radius: scale, x: 0, y: scale)
         }
-        .onAppear { spin.setSpinning(shouldSpin) }
-        .onChange(of: shouldSpin) { spin.setSpinning($0) }
     }
 
     private var vinyl: some View {
@@ -120,24 +93,101 @@ struct RecordView: View {
         }
         .frame(width: Deck.recordRadius * 2 * scale, height: Deck.recordRadius * 2 * scale)
     }
+}
 
-    private var label: some View {
-        ZStack {
-            Color(red: 0.72, green: 0.24, blue: 0.17)
-            if let artwork {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "music.note")
-                    .font(.system(size: 17 * scale, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .offset(y: -21 * scale)
-            }
+/// The record's label. Core Animation turns it, so the app does no work for each frame.
+private struct SpinningLabel: NSViewRepresentable {
+    var artwork: NSImage?
+    var isSpinning: Bool
+
+    func makeNSView(context: Context) -> SpinningLabelView { SpinningLabelView() }
+
+    func updateNSView(_ view: SpinningLabelView, context: Context) {
+        view.artwork = artwork
+        view.isSpinning = isSpinning
+    }
+}
+
+private final class SpinningLabelView: NSView {
+    private static let animationKey = "spin"
+    private static let rotationKey = "transform.rotation.z"
+    /// One turn at 33⅓ turns a minute.
+    private static let secondsPerTurn: Double = 1.8
+
+    private let disc = CALayer()
+    private let note = CALayer()
+
+    var artwork: NSImage? {
+        didSet {
+            guard artwork !== oldValue else { return }
+            disc.contents = artwork
+            note.isHidden = artwork != nil
         }
-        .frame(width: Deck.labelRadius * 2 * scale, height: Deck.labelRadius * 2 * scale)
-        .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: scale))
+    }
+
+    var isSpinning = false {
+        didSet { if isSpinning != oldValue { updateSpin() } }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        disc.backgroundColor = CGColor(srgbRed: 0.72, green: 0.24, blue: 0.17, alpha: 1)
+        disc.borderColor = CGColor(gray: 0, alpha: 0.35)
+        disc.contentsGravity = .resizeAspectFill
+        disc.masksToBounds = true
+        note.contents = Self.noteImage
+        note.contentsGravity = .resizeAspect
+        disc.addSublayer(note)
+        layer?.addSublayer(disc)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let side = bounds.width
+        // Bounds and position, not frame, because the layer may be rotated.
+        disc.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        disc.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        disc.cornerRadius = side / 2
+        disc.borderWidth = side / 84
+        note.frame = CGRect(x: side * 0.38, y: side * 0.64, width: side * 0.24, height: side * 0.24)
+        CATransaction.commit()
+    }
+
+    private func updateSpin() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if isSpinning {
+            let start = disc.value(forKeyPath: Self.rotationKey) as? Double ?? 0
+            let animation = CABasicAnimation(keyPath: Self.rotationKey)
+            animation.fromValue = start
+            animation.toValue = start - 2 * Double.pi
+            animation.duration = Self.secondsPerTurn
+            animation.repeatCount = .infinity
+            animation.isRemovedOnCompletion = false
+            disc.add(animation, forKey: Self.animationKey)
+        } else {
+            // Stop where it is instead of jumping back to the start.
+            if let angle = disc.presentation()?.value(forKeyPath: Self.rotationKey) as? Double {
+                disc.setValue(angle, forKeyPath: Self.rotationKey)
+            }
+            disc.removeAnimation(forKey: Self.animationKey)
+        }
+        CATransaction.commit()
+    }
+
+    private static var noteImage: NSImage? {
+        let settings = NSImage.SymbolConfiguration(pointSize: 64, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor.white.withAlphaComponent(0.85)]))
+        return NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)?
+            .withSymbolConfiguration(settings)
     }
 }
 

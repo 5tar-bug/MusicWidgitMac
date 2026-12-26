@@ -61,18 +61,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        // Set explicitly so that the see-through parts can be hovered and dragged too.
-        panel.ignoresMouseEvents = false
+        // Don't set ignoresMouseEvents, even to false: that makes the see-through parts block clicks.
         panel.hidesOnDeactivate = false
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         self.panel = panel
 
-        // Return to the last size and position, unless that screen is no longer connected.
+        // Return to the last size and position, unless that screen is gone or the widget is larger than it.
         panel.setFrameAutosaveName(Self.frameName)
         let restored = panel.setFrameUsingName(Self.frameName, force: true)
-        let isVisible = NSScreen.screens.contains { $0.visibleFrame.intersects(panel.frame) }
-        if !restored || !isVisible { moveToCorner() }
+        let fits = NSScreen.screens.contains {
+            $0.visibleFrame.intersects(panel.frame)
+                && panel.frame.width <= $0.frame.width && panel.frame.height <= $0.frame.height
+        }
+        if !restored || !fits {
+            panel.setContentSize(WidgetLayout.defaultSize)
+            moveToCorner()
+        }
 
         applyLevel()
         panel.orderFrontRegardless()

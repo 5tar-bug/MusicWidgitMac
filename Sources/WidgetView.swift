@@ -5,7 +5,24 @@ import SwiftUI
 /// and this project builds with just the command line tools.
 private final class HoverState: ObservableObject {
     @Published var isHovering = false
+    private var hideTask: DispatchWorkItem?
+
+    /// Hides after a moment: the pointer leaves the widget while crossing a see-through gap to reach a grip.
+    func setHovering(_ hovering: Bool) {
+        hideTask?.cancel()
+        hideTask = nil
+        if hovering {
+            isHovering = true
+        } else {
+            let task = DispatchWorkItem { [weak self] in self?.isHovering = false }
+            hideTask = task
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: task)
+        }
+    }
 }
+
+/// Clicks pass through fully see-through parts of the window, so small controls get a barely visible backing.
+private let clickableBacking = Color.black.opacity(0.06)
 
 struct WidgetView: View {
     @ObservedObject var player: Player
@@ -22,7 +39,7 @@ struct WidgetView: View {
         .overlay(alignment: .topTrailing) { handle(.topTrailing) }
         .overlay(alignment: .bottomLeading) { handle(.bottomLeading) }
         .overlay(alignment: .bottomTrailing) { handle(.bottomTrailing) }
-        .background(HoverTracker { [hover] in hover.isHovering = $0 })
+        .background(HoverTracker { [hover] in hover.setHovering($0) })
         .environment(\.colorScheme, .dark)
     }
 
@@ -133,13 +150,14 @@ private struct WidgetContent: View {
     }
 
     private func progress(_ track: Track) -> some View {
-        TimelineView(.periodic(from: Date(), by: 0.5)) { context in
+        TimelineView(.periodic(from: Date(), by: 1)) { context in
             let position = player.position(at: context.date)
             VStack(spacing: scale) {
                 SeekBar(value: track.duration > 0 ? position / track.duration : 0, color: style.text) { fraction in
                     if track.duration > 0 { player.seek(to: fraction * track.duration) }
                 }
                 .frame(height: 12 * scale)
+                .background(RoundedRectangle(cornerRadius: 6 * scale).fill(clickableBacking))
                 HStack {
                     Text(Self.time(position))
                     Spacer()
@@ -204,6 +222,7 @@ private struct ControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: size * scale))
                 .frame(width: 32 * scale, height: 28 * scale)
+                .background(RoundedRectangle(cornerRadius: 6 * scale).fill(clickableBacking))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
