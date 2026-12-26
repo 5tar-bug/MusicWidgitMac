@@ -4,7 +4,20 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second is what people have without Xcode; it lacks Xcode's SwiftUI macro plugins.
+        tools: [Xcode, CommandLineTools]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Use only the command line tools
+        if: matrix.tools == 'CommandLineTools'
+        run: echo "DEVELOPER_DIR=/Library/Developer/CommandLineTools" >> "$GITHUB_ENV"
+      - run: |
+          sw_vers
+          xcrun swiftc --version
+          xcrun --show-sdk-version
+          ls /Library/Developer/CommandLineTools/SDKs
       - run: ./build.sh

@@ -1,10 +1,16 @@
 import AppKit
 import SwiftUI
 
+/// A class rather than `@State`: in newer SDKs `@State` is a macro that only full Xcode can expand,
+/// and this project builds with just the command line tools.
+private final class HoverState: ObservableObject {
+    @Published var isHovering = false
+}
+
 struct WidgetView: View {
     @ObservedObject var player: Player
     @ObservedObject var style: WidgetStyle
-    @State private var isHovering = false
+    @StateObject private var hover = HoverState()
 
     var body: some View {
         GeometryReader { geometry in
@@ -16,15 +22,15 @@ struct WidgetView: View {
         .overlay(alignment: .topTrailing) { handle(.topTrailing) }
         .overlay(alignment: .bottomLeading) { handle(.bottomLeading) }
         .overlay(alignment: .bottomTrailing) { handle(.bottomTrailing) }
-        .background(HoverTracker { isHovering = $0 })
+        .background(HoverTracker { [hover] in hover.isHovering = $0 })
         .environment(\.colorScheme, .dark)
     }
 
     private func handle(_ position: ResizeHandle.Position) -> some View {
         ResizeHandle(position: position)
             .frame(width: position.isCorner ? 20 : 12, height: position.isCorner ? 20 : 64)
-            .opacity(isHovering ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: isHovering)
+            .opacity(hover.isHovering ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: hover.isHovering)
             .accessibilityHidden(true)
     }
 }
@@ -191,7 +197,7 @@ private struct ControlButton: View {
     var size: CGFloat
     var scale: CGFloat
     var action: () -> Void
-    @State private var isHovering = false
+    @StateObject private var hover = HoverState()
 
     var body: some View {
         Button(action: action) {
@@ -201,8 +207,8 @@ private struct ControlButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(isHovering ? 1 : 0.85)
-        .onHover { isHovering = $0 }
+        .opacity(hover.isHovering ? 1 : 0.85)
+        .onHover { hover.isHovering = $0 }
         .help(label)
         .accessibilityLabel(label)
     }

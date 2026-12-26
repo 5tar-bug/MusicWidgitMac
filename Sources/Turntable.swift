@@ -36,20 +36,39 @@ enum Deck {
     }
 }
 
+/// How far the record has turned. A class rather than `@State`, for the reason given at `HoverState`.
+private final class Spin: ObservableObject {
+    /// 33⅓ turns a minute.
+    private static let degreesPerSecond: Double = 200
+
+    @Published private var start: Date?
+    private var baseAngle: Double = 0
+
+    func setSpinning(_ spinning: Bool) {
+        guard spinning != (start != nil) else { return }
+        let now = Date()
+        baseAngle = angle(at: now)
+        start = spinning ? now : nil
+    }
+
+    func angle(at date: Date) -> Double {
+        guard let start else { return baseAngle }
+        let turned = max(0, date.timeIntervalSince(start)) * Self.degreesPerSecond
+        return (baseAngle + turned).truncatingRemainder(dividingBy: 360)
+    }
+}
+
 /// The platter with a record on it. The record turns while `isSpinning`; the light on it stays still.
 struct RecordView: View {
     var artwork: NSImage?
     var isSpinning: Bool
     var scale: CGFloat
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var baseAngle: Double = 0
-    @State private var spinStart: Date?
+    @StateObject private var spin = Spin()
 
-    /// 33⅓ turns a minute.
-    private static let degreesPerSecond: Double = 200
-
-    private var shouldSpin: Bool { isSpinning && !reduceMotion }
+    private var shouldSpin: Bool {
+        isSpinning && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
 
     var body: some View {
         ZStack {
@@ -63,25 +82,15 @@ struct RecordView: View {
                 .shadow(color: .black.opacity(0.5), radius: 7 * scale, x: 0, y: 4 * scale)
             vinyl
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shouldSpin)) { context in
-                label.rotationEffect(.degrees(angle(at: context.date)))
+                label.rotationEffect(.degrees(spin.angle(at: context.date)))
             }
             Circle()
                 .fill(Color(white: 0.85))
                 .frame(width: 7 * scale, height: 7 * scale)
                 .shadow(color: .black.opacity(0.6), radius: scale, x: 0, y: scale)
         }
-        .onAppear { spinStart = shouldSpin ? Date() : nil }
-        .onChange(of: shouldSpin) { spinning in
-            let now = Date()
-            baseAngle = angle(at: now)
-            spinStart = spinning ? now : nil
-        }
-    }
-
-    private func angle(at date: Date) -> Double {
-        guard let spinStart else { return baseAngle }
-        let turned = max(0, date.timeIntervalSince(spinStart)) * Self.degreesPerSecond
-        return (baseAngle + turned).truncatingRemainder(dividingBy: 360)
+        .onAppear { spin.setSpinning(shouldSpin) }
+        .onChange(of: shouldSpin) { spin.setSpinning($0) }
     }
 
     private var vinyl: some View {
