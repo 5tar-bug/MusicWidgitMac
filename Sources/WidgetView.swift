@@ -1,0 +1,241 @@
+import AppKit
+import SwiftUI
+
+struct WidgetView: View {
+    static let size = CGSize(width: 340, height: 132)
+
+    @ObservedObject var player: Player
+
+    var body: some View {
+        ZStack {
+            background
+            if let track = player.track {
+                nowPlaying(track)
+            } else {
+                idle
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .foregroundColor(.white)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var background: some View {
+        ZStack {
+            Color(red: 0.11, green: 0.11, blue: 0.13)
+            if let artwork = player.artwork {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .blur(radius: 36, opaque: true)
+                    .saturation(1.3)
+                Color.black.opacity(0.45)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func nowPlaying(_ track: Track) -> some View {
+        HStack(spacing: 14) {
+            cover
+            VStack(alignment: .leading, spacing: 0) {
+                Text(track.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                Text(track.artist.isEmpty ? track.album : track.artist)
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .padding(.top, 2)
+                Spacer(minLength: 4)
+                controls
+                Spacer(minLength: 4)
+                progress(track)
+            }
+        }
+        .padding(16)
+    }
+
+    private var cover: some View {
+        ZStack {
+            Color.white.opacity(0.1)
+            if let artwork = player.artwork {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: 34))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+        }
+        .frame(width: 100, height: 100)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 18) {
+            ControlButton(symbol: "backward.fill", label: "Previous", size: 15) { player.previous() }
+            ControlButton(
+                symbol: player.isPlaying ? "pause.fill" : "play.fill",
+                label: player.isPlaying ? "Pause" : "Play",
+                size: 22
+            ) { player.playPause() }
+            ControlButton(symbol: "forward.fill", label: "Next", size: 15) { player.next() }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func progress(_ track: Track) -> some View {
+        TimelineView(.periodic(from: Date(), by: 0.5)) { context in
+            let position = player.position(at: context.date)
+            VStack(spacing: 1) {
+                SeekBar(value: track.duration > 0 ? position / track.duration : 0) { fraction in
+                    if track.duration > 0 { player.seek(to: fraction * track.duration) }
+                }
+                .frame(height: 12)
+                HStack {
+                    Text(Self.time(position))
+                    Spacer()
+                    if track.duration > 0 { Text(Self.time(track.duration)) }
+                }
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundColor(.white.opacity(0.6))
+            }
+        }
+    }
+
+    private var idle: some View {
+        VStack(spacing: 10) {
+            if let app = player.blockedApp {
+                Text("Allow control of \(app.name)")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Turn on \(app.name) for Music Widget in Privacy & Security > Automation.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                PillButton(title: "Open Settings", action: openAutomationSettings)
+            } else {
+                Text("Nothing playing")
+                    .font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 8) {
+                    ForEach(installedApps, id: \.self) { app in
+                        PillButton(title: "Open \(app.name)") { player.open(app) }
+                    }
+                }
+            }
+        }
+        .padding(16)
+    }
+
+    private var installedApps: [MusicApp] {
+        MusicApp.allCases.filter {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.rawValue) != nil
+        }
+    }
+
+    private func openAutomationSettings() {
+        let address = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    }
+
+    private static func time(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct ControlButton: View {
+    var symbol: String
+    var label: String
+    var size: CGFloat
+    var action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size))
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isHovering ? 1 : 0.85)
+        .onHover { isHovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct PillButton: View {
+    var title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.white.opacity(0.16)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// An AppKit view, because a SwiftUI drag here would move the whole widget instead.
+private struct SeekBar: NSViewRepresentable {
+    var value: Double
+    var onSeek: (Double) -> Void
+
+    func makeNSView(context: Context) -> SeekBarView { SeekBarView() }
+
+    func updateNSView(_ view: SeekBarView, context: Context) {
+        view.value = value
+        view.onSeek = onSeek
+    }
+}
+
+private final class SeekBarView: NSView {
+    var value: Double = 0 { didSet { needsDisplay = true } }
+    var onSeek: ((Double) -> Void)?
+    private var dragValue: Double? { didSet { needsDisplay = true } }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let fraction = CGFloat(min(max(dragValue ?? value, 0), 1))
+        let height: CGFloat = dragValue == nil ? 4 : 6
+        var bar = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        NSColor.white.withAlphaComponent(0.25).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
+        bar.size.width = max(height, bounds.width * fraction)
+        NSColor.white.withAlphaComponent(0.9).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
+    }
+
+    override func mouseDown(with event: NSEvent) { dragValue = fraction(at: event) }
+    override func mouseDragged(with event: NSEvent) { dragValue = fraction(at: event) }
+
+    override func mouseUp(with event: NSEvent) {
+        let target = fraction(at: event)
+        value = target
+        dragValue = nil
+        onSeek?(target)
+    }
+
+    private func fraction(at event: NSEvent) -> Double {
+        guard bounds.width > 0 else { return 0 }
+        let x = convert(event.locationInWindow, from: nil).x
+        return Double(min(max(x / bounds.width, 0), 1))
+    }
+}
