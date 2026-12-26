@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Sizes and positions of the turntable's parts, in points from the turntable's top left corner.
+/// Sizes and positions of the turntable's parts at normal size, from the turntable's top left corner.
 enum Deck {
     static let size = CGSize(width: 280, height: 250)
     static let center = CGPoint(x: 126, y: 130)
@@ -10,6 +10,10 @@ enum Deck {
     static let labelRadius: CGFloat = 42
     static let pivot = CGPoint(x: 248, y: 38)
     static let armLength: CGFloat = 140
+
+    static func scaled(_ point: CGPoint, by scale: CGFloat) -> CGPoint {
+        CGPoint(x: point.x * scale, y: point.y * scale)
+    }
 
     /// How far the needle is from the record's center at each point.
     private static let restRadius: CGFloat = 122
@@ -36,6 +40,7 @@ enum Deck {
 struct RecordView: View {
     var artwork: NSImage?
     var isSpinning: Bool
+    var scale: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var baseAngle: Double = 0
@@ -54,16 +59,16 @@ struct RecordView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
-                .frame(width: Deck.platterRadius * 2, height: Deck.platterRadius * 2)
-                .shadow(color: .black.opacity(0.5), radius: 7, x: 0, y: 4)
+                .frame(width: Deck.platterRadius * 2 * scale, height: Deck.platterRadius * 2 * scale)
+                .shadow(color: .black.opacity(0.5), radius: 7 * scale, x: 0, y: 4 * scale)
             vinyl
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shouldSpin)) { context in
                 label.rotationEffect(.degrees(angle(at: context.date)))
             }
             Circle()
                 .fill(Color(white: 0.85))
-                .frame(width: 7, height: 7)
-                .shadow(color: .black.opacity(0.6), radius: 1, x: 0, y: 1)
+                .frame(width: 7 * scale, height: 7 * scale)
+                .shadow(color: .black.opacity(0.6), radius: scale, x: 0, y: scale)
         }
         .onAppear { spinStart = shouldSpin ? Date() : nil }
         .onChange(of: shouldSpin) { spinning in
@@ -84,11 +89,12 @@ struct RecordView: View {
             Circle().fill(Color(white: 0.06))
             Canvas { context, size in
                 let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-                for radius in stride(from: Deck.labelRadius + 6, to: Deck.recordRadius - 3, by: 2.5) {
+                for groove in stride(from: Deck.labelRadius + 6, to: Deck.recordRadius - 3, by: 2.5) {
+                    let radius = groove * scale
                     let circle = CGRect(
                         x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2
                     )
-                    context.stroke(Path(ellipseIn: circle), with: .color(.white.opacity(0.07)), lineWidth: 0.7)
+                    context.stroke(Path(ellipseIn: circle), with: .color(.white.opacity(0.07)), lineWidth: 0.7 * scale)
                 }
             }
             Circle().fill(AngularGradient(
@@ -103,7 +109,7 @@ struct RecordView: View {
                 center: .center
             ))
         }
-        .frame(width: Deck.recordRadius * 2, height: Deck.recordRadius * 2)
+        .frame(width: Deck.recordRadius * 2 * scale, height: Deck.recordRadius * 2 * scale)
     }
 
     private var label: some View {
@@ -115,20 +121,21 @@ struct RecordView: View {
                     .scaledToFill()
             } else {
                 Image(systemName: "music.note")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 17 * scale, weight: .semibold))
                     .foregroundColor(.white.opacity(0.85))
-                    .offset(y: -21)
+                    .offset(y: -21 * scale)
             }
         }
-        .frame(width: Deck.labelRadius * 2, height: Deck.labelRadius * 2)
+        .frame(width: Deck.labelRadius * 2 * scale, height: Deck.labelRadius * 2 * scale)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1))
+        .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: scale))
     }
 }
 
 /// The tonearm, drawn pointing straight down from its pivot and then swung to `angle`.
 struct Tonearm: View {
     var angle: Angle
+    var scale: CGFloat
 
     private static let counterweightLength: CGFloat = 26
 
@@ -136,21 +143,24 @@ struct Tonearm: View {
         ZStack {
             Circle()
                 .fill(Color(white: 0.16))
-                .frame(width: 38, height: 38)
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                .position(Deck.pivot)
+                .frame(width: 38 * scale, height: 38 * scale)
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: scale))
+                .position(Deck.scaled(Deck.pivot, by: scale))
             arm
                 .rotationEffect(angle, anchor: pivotAnchor)
-                .position(x: Deck.pivot.x, y: Deck.pivot.y + (Deck.armLength - Self.counterweightLength) / 2)
-                .shadow(color: .black.opacity(0.45), radius: 3, x: 2, y: 4)
+                .position(
+                    x: Deck.pivot.x * scale,
+                    y: (Deck.pivot.y + (Deck.armLength - Self.counterweightLength) / 2) * scale
+                )
+                .shadow(color: .black.opacity(0.45), radius: 3 * scale, x: 2 * scale, y: 4 * scale)
             Circle()
                 .fill(LinearGradient(
                     colors: [Color(white: 0.95), Color(white: 0.55)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
-                .frame(width: 18, height: 18)
-                .position(Deck.pivot)
+                .frame(width: 18 * scale, height: 18 * scale)
+                .position(Deck.scaled(Deck.pivot, by: scale))
         }
         .allowsHitTesting(false)
     }
@@ -167,15 +177,15 @@ struct Tonearm: View {
                     startPoint: .leading,
                     endPoint: .trailing
                 ))
-                .frame(width: 5, height: Deck.armLength + Self.counterweightLength - 12)
-            RoundedRectangle(cornerRadius: 3)
+                .frame(width: 5 * scale, height: (Deck.armLength + Self.counterweightLength - 12) * scale)
+            RoundedRectangle(cornerRadius: 3 * scale)
                 .fill(Color(white: 0.2))
-                .frame(width: 15, height: 18)
-            RoundedRectangle(cornerRadius: 2.5)
+                .frame(width: 15 * scale, height: 18 * scale)
+            RoundedRectangle(cornerRadius: 2.5 * scale)
                 .fill(Color(white: 0.13))
-                .frame(width: 12, height: 24)
-                .offset(y: Deck.armLength + Self.counterweightLength - 24)
+                .frame(width: 12 * scale, height: 24 * scale)
+                .offset(y: (Deck.armLength + Self.counterweightLength - 24) * scale)
         }
-        .frame(width: 16, height: Deck.armLength + Self.counterweightLength, alignment: .top)
+        .frame(width: 16 * scale, height: (Deck.armLength + Self.counterweightLength) * scale, alignment: .top)
     }
 }

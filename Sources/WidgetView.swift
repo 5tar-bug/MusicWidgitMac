@@ -3,62 +3,81 @@ import SwiftUI
 
 struct WidgetView: View {
     @ObservedObject var player: Player
+    @ObservedObject var style: TextStyle
     @State private var isHovering = false
 
     var body: some View {
         GeometryReader { geometry in
-            let info = infoFrame(in: geometry.size)
-            ZStack(alignment: .topLeading) {
-                turntable
-                Group {
-                    if let track = player.track {
-                        nowPlaying(track)
-                    } else {
-                        idle
-                    }
-                }
-                .frame(width: info.width, height: info.height)
-                // There is no background, so shadows keep the text readable on any wallpaper.
-                .shadow(color: .black.opacity(0.75), radius: 1, x: 0, y: 0.5)
-                .shadow(color: .black.opacity(0.6), radius: 5, x: 0, y: 1)
-                .offset(x: info.minX, y: info.minY)
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            WidgetContent(player: player, style: style, size: geometry.size)
         }
         .overlay(alignment: .leading) { handle(.leading) }
         .overlay(alignment: .trailing) { handle(.trailing) }
+        .overlay(alignment: .topLeading) { handle(.topLeading) }
+        .overlay(alignment: .topTrailing) { handle(.topTrailing) }
+        .overlay(alignment: .bottomLeading) { handle(.bottomLeading) }
+        .overlay(alignment: .bottomTrailing) { handle(.bottomTrailing) }
         .background(HoverTracker { isHovering = $0 })
-        .foregroundColor(.white)
         .environment(\.colorScheme, .dark)
     }
 
-    /// Where the title and controls go: beside the record when there is room, otherwise under it.
-    private func infoFrame(in size: CGSize) -> CGRect {
-        if WidgetLayout.isSide(width: size.width) {
-            return CGRect(x: Deck.size.width, y: 66, width: size.width - Deck.size.width, height: 128)
-        }
-        return CGRect(x: 0, y: Deck.size.height, width: Deck.size.width, height: 122)
-    }
-
-    private func handle(_ edge: HorizontalEdge) -> some View {
-        EdgeHandle(edge: edge)
-            .frame(width: 12, height: 64)
+    private func handle(_ position: ResizeHandle.Position) -> some View {
+        ResizeHandle(position: position)
+            .frame(width: position.isCorner ? 20 : 12, height: position.isCorner ? 20 : 64)
             .opacity(isHovering ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: isHovering)
             .accessibilityHidden(true)
     }
+}
+
+/// The turntable, text and controls, all drawn at the scale that fits `size`.
+private struct WidgetContent: View {
+    @ObservedObject var player: Player
+    @ObservedObject var style: TextStyle
+    var size: CGSize
+
+    private var scale: CGFloat { WidgetLayout.scale(of: size) }
+
+    var body: some View {
+        let info = infoFrame
+        ZStack(alignment: .topLeading) {
+            turntable
+            Group {
+                if let track = player.track {
+                    nowPlaying(track)
+                } else {
+                    idle
+                }
+            }
+            .frame(width: info.width, height: info.height)
+            // There is no background, so shadows keep the text readable on any wallpaper.
+            .shadow(color: style.outline.opacity(0.75), radius: 1 * scale, x: 0, y: 0.5 * scale)
+            .shadow(color: style.outline.opacity(0.6), radius: 5 * scale, x: 0, y: 1 * scale)
+            .offset(x: info.minX, y: info.minY)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .foregroundColor(style.color)
+    }
+
+    /// Where the title and controls go: beside the record when there is room, otherwise under it.
+    private var infoFrame: CGRect {
+        let deckWidth = Deck.size.width * scale
+        if WidgetLayout.isSide(size) {
+            return CGRect(x: deckWidth, y: 66 * scale, width: size.width - deckWidth, height: 128 * scale)
+        }
+        return CGRect(x: 0, y: Deck.size.height * scale, width: deckWidth, height: 122 * scale)
+    }
 
     private var turntable: some View {
         ZStack {
-            RecordView(artwork: player.artwork, isSpinning: player.isPlaying)
-                .position(Deck.center)
+            RecordView(artwork: player.artwork, isSpinning: player.isPlaying, scale: scale)
+                .position(Deck.scaled(Deck.center, by: scale))
             TimelineView(.periodic(from: Date(), by: 1)) { context in
-                Tonearm(angle: Deck.armAngle(progress: armProgress(at: context.date)))
+                Tonearm(angle: Deck.armAngle(progress: armProgress(at: context.date)), scale: scale)
                     .animation(.easeInOut(duration: 0.8), value: player.isPlaying)
                     .animation(.easeInOut(duration: 0.8), value: player.track?.id)
             }
         }
-        .frame(width: Deck.size.width, height: Deck.size.height)
+        .frame(width: Deck.size.width * scale, height: Deck.size.height * scale)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -72,31 +91,32 @@ struct WidgetView: View {
     private func nowPlaying(_ track: Track) -> some View {
         VStack(spacing: 0) {
             Text(track.title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 14 * scale, weight: .semibold))
                 .lineLimit(1)
             Text(track.artist.isEmpty ? track.album : track.artist)
-                .font(.system(size: 12))
+                .font(.system(size: 12 * scale))
                 .opacity(0.88)
                 .lineLimit(1)
-                .padding(.top, 2)
-            Spacer(minLength: 4)
+                .padding(.top, 2 * scale)
+            Spacer(minLength: 4 * scale)
             progress(track)
             controls
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 4)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 18 * scale)
+        .padding(.top, 4 * scale)
+        .padding(.bottom, 12 * scale)
     }
 
     private var controls: some View {
-        HStack(spacing: 18) {
-            ControlButton(symbol: "backward.fill", label: "Previous", size: 15) { player.previous() }
+        HStack(spacing: 18 * scale) {
+            ControlButton(symbol: "backward.fill", label: "Previous", size: 15, scale: scale) { player.previous() }
             ControlButton(
                 symbol: player.isPlaying ? "pause.fill" : "play.fill",
                 label: player.isPlaying ? "Pause" : "Play",
-                size: 22
+                size: 22,
+                scale: scale
             ) { player.playPause() }
-            ControlButton(symbol: "forward.fill", label: "Next", size: 15) { player.next() }
+            ControlButton(symbol: "forward.fill", label: "Next", size: 15, scale: scale) { player.next() }
         }
         .frame(maxWidth: .infinity)
     }
@@ -104,43 +124,43 @@ struct WidgetView: View {
     private func progress(_ track: Track) -> some View {
         TimelineView(.periodic(from: Date(), by: 0.5)) { context in
             let position = player.position(at: context.date)
-            VStack(spacing: 1) {
-                SeekBar(value: track.duration > 0 ? position / track.duration : 0) { fraction in
+            VStack(spacing: scale) {
+                SeekBar(value: track.duration > 0 ? position / track.duration : 0, color: style.nsColor) { fraction in
                     if track.duration > 0 { player.seek(to: fraction * track.duration) }
                 }
-                .frame(height: 12)
+                .frame(height: 12 * scale)
                 HStack {
                     Text(Self.time(position))
                     Spacer()
                     if track.duration > 0 { Text(Self.time(track.duration)) }
                 }
-                .font(.system(size: 10).monospacedDigit())
+                .font(.system(size: 10 * scale).monospacedDigit())
                 .opacity(0.88)
             }
         }
     }
 
     private var idle: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 10 * scale) {
             if let app = player.blockedApp {
                 Text("Allow control of \(app.name)")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 14 * scale, weight: .semibold))
                 Text("Turn on \(app.name) for Music Widget in Privacy & Security > Automation.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11 * scale))
                     .opacity(0.88)
                     .multilineTextAlignment(.center)
-                PillButton(title: "Open Settings", action: openAutomationSettings)
+                PillButton(title: "Open Settings", scale: scale, fill: style.outline, action: openAutomationSettings)
             } else {
                 Text("Nothing playing")
-                    .font(.system(size: 14, weight: .semibold))
-                HStack(spacing: 8) {
+                    .font(.system(size: 14 * scale, weight: .semibold))
+                HStack(spacing: 8 * scale) {
                     ForEach(installedApps, id: \.self) { app in
-                        PillButton(title: "Open \(app.name)") { player.open(app) }
+                        PillButton(title: "Open \(app.name)", scale: scale, fill: style.outline) { player.open(app) }
                     }
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 16 * scale)
     }
 
     private var installedApps: [MusicApp] {
@@ -164,14 +184,15 @@ private struct ControlButton: View {
     var symbol: String
     var label: String
     var size: CGFloat
+    var scale: CGFloat
     var action: () -> Void
     @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size))
-                .frame(width: 32, height: 28)
+                .font(.system(size: size * scale))
+                .frame(width: 32 * scale, height: 28 * scale)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -184,15 +205,17 @@ private struct ControlButton: View {
 
 private struct PillButton: View {
     var title: String
+    var scale: CGFloat
+    var fill: Color
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.black.opacity(0.5)))
+                .font(.system(size: 12 * scale, weight: .medium))
+                .padding(.horizontal, 12 * scale)
+                .padding(.vertical, 5 * scale)
+                .background(Capsule().fill(fill.opacity(0.5)))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -202,18 +225,21 @@ private struct PillButton: View {
 /// An AppKit view, because a SwiftUI drag here would move the whole widget instead.
 private struct SeekBar: NSViewRepresentable {
     var value: Double
+    var color: NSColor
     var onSeek: (Double) -> Void
 
     func makeNSView(context: Context) -> SeekBarView { SeekBarView() }
 
     func updateNSView(_ view: SeekBarView, context: Context) {
         view.value = value
+        view.color = color
         view.onSeek = onSeek
     }
 }
 
 private final class SeekBarView: NSView {
     var value: Double = 0 { didSet { needsDisplay = true } }
+    var color: NSColor = .white { didSet { needsDisplay = true } }
     var onSeek: ((Double) -> Void)?
     private var dragValue: Double? { didSet { needsDisplay = true } }
 
@@ -222,7 +248,7 @@ private final class SeekBarView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let fraction = CGFloat(min(max(dragValue ?? value, 0), 1))
-        let height: CGFloat = dragValue == nil ? 4 : 6
+        let height = bounds.height / (dragValue == nil ? 3 : 2)
         var bar = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
         // Dark under light gives a grey that shows on both light and dark wallpapers.
         let track = NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2)
@@ -231,7 +257,7 @@ private final class SeekBarView: NSView {
         NSColor.white.withAlphaComponent(0.25).setFill()
         track.fill()
         bar.size.width = max(height, bounds.width * fraction)
-        NSColor.white.setFill()
+        color.setFill()
         NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
     }
 

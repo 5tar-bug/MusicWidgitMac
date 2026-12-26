@@ -16,7 +16,13 @@ enum MusicWidgetApp {
 
 /// Lets the first click on the widget press a button, even when another app is active.
 private final class WidgetHostingView<Content: View>: NSHostingView<Content> {
+    var contextMenu: NSMenu?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let contextMenu { NSMenu.popUpContextMenu(contextMenu, with: event, for: self) }
+    }
 }
 
 @MainActor
@@ -25,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let frameName = "MusicWidget"
 
     private let player = Player()
+    private let style = TextStyle()
+    private let menu = NSMenu()
     private var panel: NSPanel?
     private var statusItem: NSStatusItem?
     private let keepOnTopItem = NSMenuItem(title: "Keep on Top", action: nil, keyEquivalent: "")
@@ -40,12 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func makePanel() {
         let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: WidgetLayout.stackedSize),
+            contentRect: NSRect(origin: .zero, size: WidgetLayout.defaultSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        let hostingView = WidgetHostingView(rootView: WidgetView(player: player))
+        let hostingView = WidgetHostingView(rootView: WidgetView(player: player, style: style))
+        hostingView.contextMenu = menu
         hostingView.sizingOptions = []
         panel.contentView = hostingView
         panel.isOpaque = false
@@ -61,8 +70,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Return to the last size and position, unless that screen is no longer connected.
         panel.setFrameAutosaveName(Self.frameName)
         let restored = panel.setFrameUsingName(Self.frameName, force: true)
-        let width = WidgetLayout.settledWidth(panel.frame.width)
-        panel.setFrame(WidgetLayout.resize(panel.frame, toWidth: width, dragging: .trailing), display: false)
         let isVisible = NSScreen.screens.contains { $0.visibleFrame.intersects(panel.frame) }
         if !restored || !isVisible { moveToCorner() }
 
@@ -91,15 +98,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func makeMenu() {
-        let menu = NSMenu()
         menu.delegate = self
         keepOnTopItem.action = #selector(toggleKeepOnTop)
         sideItem.action = #selector(toggleSide)
         loginItem.action = #selector(toggleLogin)
-        let reset = NSMenuItem(title: "Reset Position", action: #selector(resetPosition), keyEquivalent: "")
-        for item in [sideItem, keepOnTopItem, loginItem, reset] {
-            item.target = self
-            menu.addItem(item)
+        let colourItem = NSMenuItem(title: "Text Colour…", action: #selector(chooseColour), keyEquivalent: "")
+        let resetColourItem = NSMenuItem(
+            title: "Reset Text Colour", action: #selector(resetColour), keyEquivalent: ""
+        )
+        let resetFrameItem = NSMenuItem(
+            title: "Reset Size and Position", action: #selector(resetFrame), keyEquivalent: ""
+        )
+        let groups = [[colourItem, resetColourItem], [sideItem, resetFrameItem], [keepOnTopItem, loginItem]]
+        for (index, group) in groups.enumerated() {
+            if index > 0 { menu.addItem(.separator()) }
+            for item in group {
+                item.target = self
+                menu.addItem(item)
+            }
         }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(
@@ -116,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         keepOnTopItem.state = UserDefaults.standard.bool(forKey: Self.keepOnTopKey) ? .on : .off
-        sideItem.state = WidgetLayout.isSide(width: panel?.frame.width ?? 0) ? .on : .off
+        sideItem.state = WidgetLayout.isSide(panel?.frame.size ?? .zero) ? .on : .off
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
@@ -129,14 +145,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleSide() {
         guard let panel else { return }
-        let isSide = WidgetLayout.isSide(width: panel.frame.width)
-        let width = isSide ? WidgetLayout.stackedSize.width : WidgetLayout.defaultSideWidth
-        var frame = WidgetLayout.resize(panel.frame, toWidth: width, dragging: .trailing)
+        let size = WidgetLayout.switched(panel.frame.size)
+        var frame = NSRect(
+            x: panel.frame.minX, y: panel.frame.maxY - size.height, width: size.width, height: size.height
+        )
         if let area = (panel.screen ?? NSScreen.main)?.visibleFrame {
             frame.origin.x = max(area.minX, min(frame.origin.x, area.maxX - frame.width))
             frame.origin.y = max(area.minY, min(frame.origin.y, area.maxY - frame.height))
         }
-        panel.setFrame(frame, display: true, animate: true)
+        panel.setFrame(frame, display: true)
     }
 
     @objc private func toggleLogin() {
@@ -152,7 +169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func resetPosition() {
+    @objc private func chooseColour() { style.showPicker() }
+    @objc private func resetColour() { style.reset() }
+
+    @objc private func resetFrame() {
+        panel?.setContentSize(WidgetLayout.defaultSize)
         moveToCorner()
         panel?.orderFrontRegardless()
     }

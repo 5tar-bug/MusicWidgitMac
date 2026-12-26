@@ -20,8 +20,11 @@ macOS asks for permission to control that app: choose Allow.
 - Drag the widget anywhere; it remembers its size and position. It has no background, only the record and controls.
 - Point at the widget and drag the grip on its left or right edge. Once it is wide enough, the controls move
   beside the record; make it narrow again to put them back underneath. **Controls on the Side** in the menu does the same.
-- The music note in the menu bar has **Keep on Top** (turn it off to sit on the desktop behind your
-  windows), **Open at Login**, **Reset Position** and **Quit**.
+- Drag a corner to make the whole widget larger or smaller. There is no maximum size.
+- **Text Colour…** in the menu opens the macOS colour picker for the text, buttons and progress bar.
+- Right-click the widget for the same menu as the music note in the menu bar.
+- The music note in the menu bar also has **Keep on Top** (turn it off to sit on the desktop behind your
+  windows), **Open at Login**, **Reset Size and Position** and **Quit**.
 - If both apps are open, it shows the one that is playing.
 
 After a rebuild, macOS may ask for permission again.

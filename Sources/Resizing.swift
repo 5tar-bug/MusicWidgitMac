@@ -2,50 +2,74 @@ import AppKit
 import SwiftUI
 
 /// The widget's two shapes: controls under the record, or beside it once it is wide enough.
+/// Either can be drawn at any scale, and the window's size alone says which shape and scale it is.
 enum WidgetLayout {
-    static let stackedSize = CGSize(width: 280, height: 372)
-    static let sideHeight: CGFloat = 262
-    static let defaultSideWidth: CGFloat = 500
+    /// Sizes at a scale of 1.
+    private static let stackedSize = CGSize(width: 280, height: 372)
+    private static let sideHeight: CGFloat = 262
     private static let minimumSideWidth: CGFloat = 450
-    private static let maximumWidth: CGFloat = 680
+    private static let defaultSideWidth: CGFloat = 500
+    private static let minimumScale: CGFloat = 0.5
 
-    static func isSide(width: CGFloat) -> Bool { width >= minimumSideWidth }
+    static let defaultSize = stackedSize
 
-    static func size(forWidth width: CGFloat) -> CGSize {
-        let clamped = min(max(width, stackedSize.width), maximumWidth)
-        return CGSize(width: clamped, height: isSide(width: clamped) ? sideHeight : stackedSize.height)
+    /// Stacked is at most 1.21 times as wide as it is tall, and side by side at least 1.71 times.
+    static func isSide(_ size: CGSize) -> Bool { size.width > size.height * 1.4 }
+
+    static func scale(of size: CGSize) -> CGFloat {
+        max(size.height, 1) / (isSide(size) ? sideHeight : stackedSize.height)
     }
 
-    /// The width to rest at when a drag ends: in between the two shapes, it returns to the narrow one.
-    static func settledWidth(_ width: CGFloat) -> CGFloat {
-        isSide(width: width) ? min(width, maximumWidth) : stackedSize.width
+    /// `size` changed to `width` without changing its scale, switching shape if needed.
+    static func size(_ size: CGSize, withWidth width: CGFloat) -> CGSize {
+        let scale = Self.scale(of: size)
+        let height = width >= minimumSideWidth * scale ? sideHeight : stackedSize.height
+        return CGSize(width: max(width, stackedSize.width * scale), height: height * scale)
     }
 
-    /// `frame` changed to `width`, keeping its top edge and the edge opposite the dragged one in place.
-    static func resize(_ frame: NSRect, toWidth width: CGFloat, dragging edge: HorizontalEdge) -> NSRect {
-        let size = Self.size(forWidth: width)
-        let x = edge == .trailing ? frame.minX : frame.maxX - size.width
-        return NSRect(x: x, y: frame.maxY - size.height, width: size.width, height: size.height)
+    /// `size` multiplied by `factor`. There is a smallest size but no largest.
+    static func size(_ size: CGSize, scaledBy factor: CGFloat) -> CGSize {
+        let factor = max(factor, minimumScale / Self.scale(of: size))
+        return CGSize(width: size.width * factor, height: size.height * factor)
+    }
+
+    /// The size to rest at when a drag ends: in between the two shapes, it returns to the narrow one.
+    static func settled(_ size: CGSize) -> CGSize {
+        isSide(size) ? size : Self.size(size, withWidth: stackedSize.width * scale(of: size))
+    }
+
+    /// The other shape at the same scale.
+    static func switched(_ size: CGSize) -> CGSize {
+        let width = isSide(size) ? stackedSize.width : defaultSideWidth
+        return Self.size(size, withWidth: width * scale(of: size))
     }
 }
 
-/// A grip on the widget's left or right edge that changes its width.
-struct EdgeHandle: NSViewRepresentable {
-    var edge: HorizontalEdge
+/// A grip on the widget's edge. The sides change its width; the corners make everything larger or smaller.
+struct ResizeHandle: NSViewRepresentable {
+    enum Position {
+        case leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing
 
-    func makeNSView(context: Context) -> EdgeHandleView { EdgeHandleView(edge: edge) }
-    func updateNSView(_ view: EdgeHandleView, context: Context) {}
+        var isCorner: Bool { self != .leading && self != .trailing }
+        var isLeft: Bool { self == .leading || self == .topLeading || self == .bottomLeading }
+        var isTop: Bool { self == .topLeading || self == .topTrailing }
+    }
+
+    var position: Position
+
+    func makeNSView(context: Context) -> ResizeHandleView { ResizeHandleView(position: position) }
+    func updateNSView(_ view: ResizeHandleView, context: Context) {}
 }
 
-final class EdgeHandleView: NSView {
-    private let edge: HorizontalEdge
+final class ResizeHandleView: NSView {
+    private let position: ResizeHandle.Position
     private var startFrame = NSRect.zero
-    private var startX: CGFloat = 0
+    private var startPoint = NSPoint.zero
 
-    init(edge: HorizontalEdge) {
-        self.edge = edge
+    init(position: ResizeHandle.Position) {
+        self.position = position
         super.init(frame: .zero)
-        toolTip = "Drag to resize"
+        toolTip = position.isCorner ? "Drag to change the size" : "Drag to change the width"
     }
 
     @available(*, unavailable)
@@ -53,11 +77,19 @@ final class EdgeHandleView: NSView {
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: position.isCorner ? .crosshair : .resizeLeftRight)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        let grip = NSRect(x: bounds.midX - 2.5, y: bounds.midY - 20, width: 5, height: 40)
-        let path = NSBezierPath(roundedRect: grip, xRadius: 2.5, yRadius: 2.5)
+        let path: NSBezierPath
+        if position.isCorner {
+            path = NSBezierPath(ovalIn: NSRect(x: bounds.midX - 5, y: bounds.midY - 5, width: 10, height: 10))
+        } else {
+            let grip = NSRect(x: bounds.midX - 2.5, y: bounds.midY - 20, width: 5, height: 40)
+            path = NSBezierPath(roundedRect: grip, xRadius: 2.5, yRadius: 2.5)
+        }
         NSColor.white.withAlphaComponent(0.9).setFill()
         path.fill()
         NSColor.black.withAlphaComponent(0.35).setStroke()
@@ -65,28 +97,43 @@ final class EdgeHandleView: NSView {
         path.stroke()
     }
 
-    // Uses screen coordinates, because the window itself moves under the pointer.
     override func mouseDown(with event: NSEvent) {
         startFrame = window?.frame ?? .zero
-        startX = NSEvent.mouseLocation.x
+        startPoint = NSEvent.mouseLocation
     }
 
     override func mouseDragged(with event: NSEvent) {
-        window?.setFrame(
-            WidgetLayout.resize(startFrame, toWidth: draggedWidth, dragging: edge), display: true
-        )
+        window?.setFrame(frame(for: draggedSize), display: true)
     }
 
     override func mouseUp(with event: NSEvent) {
-        let width = WidgetLayout.settledWidth(draggedWidth)
-        window?.setFrame(
-            WidgetLayout.resize(startFrame, toWidth: width, dragging: edge), display: true, animate: true
-        )
+        window?.setFrame(frame(for: WidgetLayout.settled(draggedSize)), display: true, animate: true)
     }
 
-    private var draggedWidth: CGFloat {
-        let moved = NSEvent.mouseLocation.x - startX
-        return startFrame.width + (edge == .trailing ? moved : -moved)
+    private var draggedSize: CGSize {
+        // Uses screen coordinates, because the window itself moves under the pointer.
+        let pointer = NSEvent.mouseLocation
+        let width = startFrame.width
+        let height = startFrame.height
+        guard width > 0, height > 0 else { return WidgetLayout.defaultSize }
+        let dx = (pointer.x - startPoint.x) * (position.isLeft ? -1 : 1)
+        guard position.isCorner else {
+            return WidgetLayout.size(startFrame.size, withWidth: width + dx)
+        }
+        // Screen y grows upward. Only movement along the diagonal counts, so the shape stays the same.
+        let dy = (pointer.y - startPoint.y) * (position.isTop ? 1 : -1)
+        let factor = 1 + (dx * width + dy * height) / (width * width + height * height)
+        return WidgetLayout.size(startFrame.size, scaledBy: factor)
+    }
+
+    /// Keeps the edge or corner opposite the dragged one in place. The sides also keep the top edge.
+    private func frame(for size: CGSize) -> NSRect {
+        NSRect(
+            x: position.isLeft ? startFrame.maxX - size.width : startFrame.minX,
+            y: position.isTop ? startFrame.minY : startFrame.maxY - size.height,
+            width: size.width,
+            height: size.height
+        )
     }
 }
 
